@@ -1,4 +1,4 @@
-# Eventernote 多平台票务导入
+# Eventernote Importer
 
 把票务活动信息带到 Eventernote 新增/编辑页，核对后一次填写选中的字段。脚本不会提交活动。
 

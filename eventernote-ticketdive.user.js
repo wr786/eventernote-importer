@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Eventernote TicketDive Importer
 // @namespace    eventernote-ticketdive-importer
-// @version      0.2.1
+// @version      0.2.2
 // @homepageURL  https://github.com/wr786/eventernote-ticketdive-importer
 // @supportURL   https://github.com/wr786/eventernote-ticketdive-importer/issues
 // @updateURL    https://raw.githubusercontent.com/wr786/eventernote-ticketdive-importer/main/eventernote-ticketdive.meta.js
@@ -232,7 +232,7 @@
   const status = document.createElement('p'); status.setAttribute('role','status'); root.append(status);
   const result = document.createElement('div'); root.append(result);
   (document.querySelector('main') || document.body).prepend(root);
-  const fields = () => [...document.querySelectorAll('input,textarea,select')].filter(e => !root.contains(e) && !e.disabled && !e.readOnly && !['hidden','submit','button','password','checkbox','radio'].includes(e.type) && e.closest('form'));
+  const fields = () => [...(document.getElementById('event_form') || document).querySelectorAll('input,textarea,select')].filter(e => !root.contains(e) && !e.disabled && !e.readOnly && !['hidden','submit','button','password','checkbox','radio'].includes(e.type) && e.closest('form'));
   function label(e) {
     return [e.name,e.id,e.placeholder,...[...(e.labels || [])].map(l=>l.textContent)].filter(Boolean).join(' ');
   }

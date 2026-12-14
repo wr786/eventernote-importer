@@ -103,7 +103,7 @@ const [rawBreaks] = parse('<h1>Site header</h1><h1 class="pg-event__header__titl
 assert.equal(rawBreaks.title,'Actual title'); assert.equal(rawBreaks.start,'18:00');
 console.log('Invalid dates, ambiguous sessions and real TIGET markup regressions passed');
 
-const real = new JSDOM(fs.readFileSync('./fixtures/eventernote-add.html','utf8'), {url:'https://www.eventernote.com/events/add',runScripts:'outside-only'});
+const real = new JSDOM('<form action="/events/search"><input name="keyword" placeholder="声優やイベント名を入力"></form>' + fs.readFileSync('./fixtures/eventernote-add.html','utf8'), {url:'https://www.eventernote.com/events/add',runScripts:'outside-only'});
 const rd=real.window.document;
 real.window.GM_getValue=()=>({events:[result[0]],savedAt:Date.now()});
 real.window.GM_deleteValue=()=>{};
@@ -131,6 +131,7 @@ for(const [kind, name, id] of [['places','会場','123'],['actors','出演者','
 real.window.eval(source);
 const realFill=[...rd.querySelectorAll('button')].find(b=>b.textContent.startsWith('填写所选字段'));
 await realFill.onclick();
+assert.equal(rd.querySelector('[name=event_name]').value,result[0].title);
 assert.equal(rd.querySelector('[name=link]').value,result[0].url);
 assert.equal(rd.querySelector('#date_day').value,'14');
 assert.equal(rd.querySelector('#open_time_hour').value,'00');

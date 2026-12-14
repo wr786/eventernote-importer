@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Eventernote TicketDive Importer
+// @name         Eventernote 多平台票务导入
 // @namespace    eventernote-ticketdive-importer
-// @version      0.2.3
+// @version      0.2.4
 // @homepageURL  https://github.com/wr786/eventernote-ticketdive-importer
 // @supportURL   https://github.com/wr786/eventernote-ticketdive-importer/issues
 // @updateURL    https://raw.githubusercontent.com/wr786/eventernote-ticketdive-importer/main/eventernote-ticketdive.meta.js

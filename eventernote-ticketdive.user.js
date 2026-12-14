@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Eventernote TicketDive Importer
 // @namespace    eventernote-ticketdive-importer
-// @version      0.2.2
+// @version      0.2.3
 // @homepageURL  https://github.com/wr786/eventernote-ticketdive-importer
 // @supportURL   https://github.com/wr786/eventernote-ticketdive-importer/issues
 // @updateURL    https://raw.githubusercontent.com/wr786/eventernote-ticketdive-importer/main/eventernote-ticketdive.meta.js
@@ -267,7 +267,11 @@
     const results = document.getElementById(kind + '_search_result');
     if (!input || !results) throw Error('未找到站内关联控件，请手动选择。');
     if (input.value) throw Error('搜索框已有内容，请先完成当前选择。');
-    const normalized = value => value.normalize('NFKC').replace(/\s+/g,'').trim();
+    const normalized = value => {
+      let text = value.normalize('NFKC').trim();
+      if(kind === 'places') text = text.replace(/^(?:LIVE\s*HOUSE(?:\s*&\s*CLUB)?|ライブハウス)\s+/i,'').replace(/\([ァ-ヶー・\s]+\)$/u,'');
+      return text.replace(/\s+/g,'').trim();
+    };
     results.replaceChildren();
     const pending = waitFor(results, () => {
       const candidates = [...results.querySelectorAll('li[id^="suggest_"]')];

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Eventernote TicketDive Importer
 // @namespace    eventernote-ticketdive-importer
-// @version      0.2.2
+// @version      0.2.3
 // @homepageURL  https://github.com/wr786/eventernote-ticketdive-importer
 // @supportURL   https://github.com/wr786/eventernote-ticketdive-importer/issues
 // @updateURL    https://raw.githubusercontent.com/wr786/eventernote-ticketdive-importer/main/eventernote-ticketdive.meta.js

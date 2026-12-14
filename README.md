@@ -8,7 +8,7 @@
 2. 打开[安装链接](https://raw.githubusercontent.com/wr786/eventernote-ticketdive-importer/main/eventernote-ticketdive.user.js)，在 Tampermonkey 中确认安装。也可从管理面板的“实用工具 → 从 URL 安装”粘贴该地址。
 3. 登录 Eventernote，打开 https://www.eventernote.com/events/add 。在顶部面板粘贴活动详情链接，点击“解析链接”。首次请求时允许对应票务域名的访问权限。
 4. 选择场次，核对日本时间和目标字段，点击“填写所选字段（不提交）”。没有自动匹配的字段可在下拉框中手动指定，填写结果会列出未匹配项。
-5. 填写时会通过 Eventernote 原生搜索控件匹配会场、出演者，只有唯一同名候选才自动选择。未找到或存在歧义时，按提示手动选择。检查重复活动，再使用 Eventernote 自带按钮确认、提交。
+5. 填写时会通过 Eventernote 原生搜索控件匹配会场、出演者，只有唯一同名候选才自动选择；会场比较时忽略 `LIVE HOUSE＆CLUB` 装饰前缀及括号内的片假名读音。未找到或存在歧义时，按提示手动选择。检查重复活动，再使用 Eventernote 自带按钮确认、提交。
 
 如果跨域读取被拦截，或活动内容在加载后才出现：打开票务活动详情页，正常完成站点验证，等待内容加载后点击右下角“带到 Eventernote”，再点击“打开 Eventernote”。新增页会读取这次暂存内容。暂存保存在本脚本的 Tampermonkey 存储中，30 分钟内有效，读取后清除；不要同时导入多个活动。
 

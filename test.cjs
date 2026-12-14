@@ -116,7 +116,7 @@ rd.querySelector('#start_time_hour').addEventListener('change',()=>{rd.querySele
 for(const [kind, name, id] of [['places','会場','123'],['actors','出演者','456']]) {
   rd.getElementById(kind+'_suggest').addEventListener('keyup',()=>{
     const li=rd.createElement('li');li.id='suggest_'+(kind==='places'?'place':'actor')+'_'+id;
-    li.textContent=name;const span=rd.createElement('span');span.textContent='追加する';li.append(span);
+    li.textContent=kind==='places'?'LIVE HOUSE＆CLUB '+name+'(カイジョウ)':name;const span=rd.createElement('span');span.textContent='追加する';li.append(span);
     li.onclick=()=>{
       if(kind==='places')rd.getElementById('places_list').add(new real.window.Option(name,id,true,true));
       else {

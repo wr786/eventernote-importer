@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Eventernote Ticket Importer
+// @name         Eventernote TicketDive Importer
 // @namespace    eventernote-ticketdive-importer
-// @version      0.2.0
+// @version      0.2.1
 // @homepageURL  https://github.com/wr786/eventernote-ticketdive-importer
 // @supportURL   https://github.com/wr786/eventernote-ticketdive-importer/issues
 // @updateURL    https://raw.githubusercontent.com/wr786/eventernote-ticketdive-importer/main/eventernote-ticketdive.meta.js
@@ -9,6 +9,8 @@
 // @description  支持 TicketDive / TIGET / LivePocket / Ticket Village；解析、核对并填写 Eventernote。
 // @match        https://www.eventernote.com/events/add*
 // @match        https://www.eventernote.com/events/*/edit*
+// @match        https://eventernote.com/events/add*
+// @match        https://eventernote.com/events/*/edit*
 // @match        https://ticketdive.com/event/*
 // @match        https://tiget.net/events/*
 // @match        https://livepocket.jp/e/*
@@ -85,7 +87,7 @@
     if (/(?:^|_)day(?:_|$)/.test(tokens)) return 'day';
     if (/(?:^|_)(?:event_)?date(?:_|$)/.test(tokens)) return 'date';
     if (/(?:^|_)(?:event_name|event_title|title)(?:_|$)/.test(tokens)) return 'title';
-    if (/(?:^|_)(?:url|website|official_url)(?:_|$)/.test(tokens)) return 'url';
+    if (/(?:^|_)(?:url|link|website|official_url)(?:_|$)/.test(tokens)) return 'url';
     if (/detail|description|note/.test(tokens)) return 'detail';
     const text = [field.placeholder, ...Array.from(field.labels || [], l => l.textContent)].filter(Boolean).join(' ');
     if (/イベント名|公演名/.test(text)) return 'title';
@@ -201,7 +203,7 @@
   }
   if (typeof module !== 'undefined' && module.exports) { module.exports = { parse, sourceURL, fieldKey, fieldValues, japanTime, parseDocument }; return; }
 
-  if (location.hostname !== 'www.eventernote.com') {
+  if (!['www.eventernote.com','eventernote.com'].includes(location.hostname)) {
     const send = document.createElement('button');
     send.type = 'button'; send.textContent = '带到 Eventernote';
     send.style.cssText = 'position:fixed;right:20px;bottom:24px;z-index:2147483647;padding:12px 18px;background:#234f91;color:white;border:0;border-radius:6px;font:16px sans-serif;cursor:pointer';
@@ -246,6 +248,50 @@
     }
     e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true}));
   }
+  function waitFor(container, read) {
+    return new Promise((resolve, reject) => {
+      const observer = new MutationObserver(check);
+      const timer = setTimeout(() => finish(Error('站内搜索超时，请手动选择。')), 8000);
+      function finish(error, value) {
+        observer.disconnect(); clearTimeout(timer);
+        if (error) reject(error); else resolve(value);
+      }
+      function check() {
+        try { const value = read(); if (value) finish(null, value); } catch (e) { finish(e); }
+      }
+      observer.observe(container, {childList:true, subtree:true, attributes:true}); check();
+    });
+  }
+  async function associate(kind, name) {
+    const input = document.getElementById(kind + '_suggest');
+    const results = document.getElementById(kind + '_search_result');
+    if (!input || !results) throw Error('未找到站内关联控件，请手动选择。');
+    if (input.value) throw Error('搜索框已有内容，请先完成当前选择。');
+    const normalized = value => value.normalize('NFKC').replace(/\s+/g,'').trim();
+    results.replaceChildren();
+    const pending = waitFor(results, () => {
+      const candidates = [...results.querySelectorAll('li[id^="suggest_"]')];
+      if (!candidates.length) return null;
+      const exact = candidates.filter(node => {
+        const copy = node.cloneNode(true); copy.querySelectorAll('span').forEach(n => n.remove());
+        return normalized(copy.textContent) === normalized(name);
+      });
+      if (exact.length !== 1) throw Error('没有唯一同名候选，请在站内搜索结果中手动选择。');
+      return exact[0];
+    });
+    set(input, name); input.dispatchEvent(new KeyboardEvent('keyup', {bubbles:true, key:'Unidentified'}));
+    const candidate = await pending;
+    const id = candidate.id.match(/_(\d+)$/)?.[1];
+    if (!id) throw Error('候选 ID 无效，请手动选择。');
+    candidate.click();
+    if (kind === 'places') {
+      const select = document.getElementById('places_list');
+      if (!select) throw Error('未找到会场关联字段。');
+      await waitFor(select, () => select.value === id);
+    } else if (!document.getElementById('actor_' + id) || !document.getElementById('actor_ids')?.value.split(',').includes(id)) {
+      throw Error('出演者关联未生效，请手动选择。');
+    }
+  }
   function preview(events) {
     result.replaceChildren();
     const stage = document.createElement('select'); stage.setAttribute('aria-label','导入场次'); events.forEach((ev,i)=>stage.add(new Option(`${ev.date} ${ev.start} ${ev.venue}`,String(i)))); result.append(stage);
@@ -253,21 +299,32 @@
     function draw() {
       panel.replaceChildren(); const ev=events[Number(stage.value)];
       if(ev.warning){const warning=document.createElement('p');warning.textContent=ev.warning;panel.append(warning);}
-      const note=document.createElement('p'); note.textContent='日本时间。会场和出演者请在站内搜索并选中关联条目；脚本不写入隐藏 ID，也不会自动提交。已有文本会跳过；下拉框会按导入值替换（包括默认日期、时间），请核对。';panel.append(note);
+      const note=document.createElement('p'); note.textContent='日本时间。会场和出演者仅自动选择唯一同名的站内候选；其他情况请手动选择。已有文本会跳过；下拉框会替换现有日期、时间。不会确认或提交活动。';panel.append(note);
       const controls=[];
       const values=fieldValues(ev);
+      const available=fields();
+      const keys=new Set(available.map(fieldKey));
+      for(const [whole, parts] of [['date',['year','month','day']], ...['open','start','end'].map(k=>[k,[k+'Hour',k+'Minute']])]) {
+        if(parts.every(k=>keys.has(k))) delete values[whole];
+        else if(keys.has(whole)) parts.forEach(k=>delete values[k]);
+      }
+      if(!ev.end && (ev.open || ev.start)) {
+        const missing=document.createElement('p'); missing.textContent='来源未提供终演时间；Eventernote 要求填写，请在提交前手动确认并补充。';panel.append(missing);
+      }
       for(const [key,value] of Object.entries(values)) {
         if(!value)continue;
         const row=document.createElement('div'); const caption=document.createElement('span');caption.textContent=key+' → ';row.append(caption);
         const select=document.createElement('select'); select.add(new Option('不填写 / 选择目标字段','')); select.setAttribute('aria-label',key+' 目标字段');
-        const available=fields(); available.forEach((f,i)=>select.add(new Option(label(f)||`${f.tagName} ${i}`,String(i))));
+        available.forEach((f,i)=>select.add(new Option(label(f)||`${f.tagName} ${i}`,String(i))));
         const matches=available.map((f,i)=>fieldKey(f)===key?i:-1).filter(i=>i>=0);
         if(matches.length===1)select.value=String(matches[0]); row.append(select);
         const edit=document.createElement(key==='detail'?'textarea':'input');edit.value=value;edit.setAttribute('aria-label',key+' 导入值');edit.style.cssText='display:block;width:95%;margin:4px 0 10px';row.append(edit); panel.append(row);controls.push({select,edit,available,key});
       }
       const refs=document.createElement('p'); refs.textContent=`会场：${ev.venue}　出演：${ev.artists}`;panel.append(refs);
       const fill=document.createElement('button');fill.type='button';fill.textContent='填写所选字段（不提交）';panel.append(fill);
-      fill.onclick=()=>{
+      fill.onclick=async()=>{
+        fill.disabled=true; load.disabled=true; stage.disabled=true;
+        const times=available.filter(f=>/^(?:open|start|end)(?:Hour|Minute)?$/.test(fieldKey(f))).map(f=>[f,f.value]);
         let done=0; const issues=[]; const used=new Set();
         for(const c of controls){if(c.select.value===''){issues.push(c.key+'：未匹配目标字段');continue;} const target=c.available[Number(c.select.value)];
           if(!target.isConnected){issues.push(c.key+'：表单已变化，请重新解析');continue;}
@@ -276,6 +333,23 @@
           if(target.value && target.tagName!=='SELECT'){issues.push(c.key+'：已有内容，已跳过');continue;}
           try{set(target,c.edit.value);done++;}catch(e){issues.push(c.key+'：'+e.message);}
         }
+        // Eventernote change handlers invent start/end times; retain only requested changes.
+        for(const [target, value] of times) {
+          if(!used.has(target) && target.value!==value) {
+            try {set(target,value);} catch(e) {issues.push('时间恢复：'+e.message);}
+          }
+        }
+        status.textContent='正在匹配会场、出演者…';
+        if(ev.venue) {
+          if(document.getElementById('places_list')?.value) issues.push('会场：已有选择，已保留');
+          else try {await associate('places',ev.venue);done++;} catch(e) {issues.push('会场：'+e.message);}
+        }
+        for(const name of [...new Set((ev.artists || '').split(/[、\n]/).map(s=>s.trim()).filter(Boolean))]) {
+          const selected=[...document.querySelectorAll('#selected_actors li')].some(li=>li.firstChild?.textContent.trim()===name);
+          if(selected)continue;
+          try {await associate('actors',name);done++;} catch(e) {issues.push(name+'：'+e.message);}
+        }
+        fill.disabled=false;load.disabled=false;stage.disabled=false;
         status.textContent=`已填写 ${done} 项。请核对日期、时间和关联条目，再自行提交。${issues.join('；')}`;
       };
     }

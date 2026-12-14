@@ -1,0 +1,355 @@
+<!-- Actual form structure captured 2026-12-14; account metadata and CSRF fields omitted. -->
+<form id="event_form" method="post" action="/events/add/confirm">
+        
+        <input type="hidden" id="actor_ids" name="actor_ids" value="">
+        <table class="table table-bordered table-striped">
+          <tbody><tr>
+            <td class="span2">イベント名</td>
+            <td><input class="input-xxlarge" type="text" name="event_name" value=""></td>
+          </tr>
+          <tr>
+            <td>開催日</td>
+            <td>
+              <select id="date_year" name="date[year]" class="input-small event_date_year">
+<option value="2027">2027</option>
+<option value="2026" selected="selected">2026</option>
+<option value="2025">2025</option>
+<option value="2024">2024</option>
+<option value="2023">2023</option>
+<option value="2022">2022</option>
+<option value="2021">2021</option>
+<option value="2020">2020</option>
+<option value="2019">2019</option>
+<option value="2018">2018</option>
+<option value="2017">2017</option>
+<option value="2016">2016</option>
+<option value="2015">2015</option>
+<option value="2014">2014</option>
+<option value="2013">2013</option>
+<option value="2012">2012</option>
+<option value="2011">2011</option>
+<option value="2010">2010</option>
+<option value="2009">2009</option>
+<option value="2008">2008</option>
+<option value="2007">2007</option>
+<option value="2006">2006</option>
+<option value="2005">2005</option>
+<option value="2004">2004</option>
+<option value="2003">2003</option>
+<option value="2002">2002</option>
+<option value="2001">2001</option>
+<option value="2000">2000</option>
+<option value="1999">1999</option>
+<option value="1998">1998</option>
+<option value="1997">1997</option>
+<option value="1996">1996</option>
+<option value="1995">1995</option>
+<option value="1994">1994</option>
+<option value="1993">1993</option>
+<option value="1992">1992</option>
+<option value="1991">1991</option>
+<option value="1990">1990</option>
+<option value="1989">1989</option>
+<option value="1988">1988</option>
+<option value="1987">1987</option>
+<option value="1986">1986</option>
+<option value="1985">1985</option>
+<option value="1984">1984</option>
+<option value="1983">1983</option>
+<option value="1982">1982</option>
+<option value="1981">1981</option>
+<option value="1980">1980</option>
+</select>
+年
+              <select id="date_month" name="date[month]" class="input-small event_date_month">
+<option value="1">1</option>
+<option value="2">2</option>
+<option value="3">3</option>
+<option value="4">4</option>
+<option value="5">5</option>
+<option value="6">6</option>
+<option value="7">7</option>
+<option value="8">8</option>
+<option value="9">9</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12" selected="selected">12</option>
+</select>
+月
+              <select id="date_day" name="date[day]" class="input-small event_date_day">
+<option value="1">1</option>
+<option value="2">2</option>
+<option value="3">3</option>
+<option value="4">4</option>
+<option value="5">5</option>
+<option value="6">6</option>
+<option value="7">7</option>
+<option value="8">8</option>
+<option value="9">9</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14" selected="selected">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+<option value="19">19</option>
+<option value="20">20</option>
+<option value="21">21</option>
+<option value="22">22</option>
+<option value="23">23</option>
+<option value="24">24</option>
+<option value="25">25</option>
+<option value="26">26</option>
+<option value="27">27</option>
+<option value="28">28</option>
+<option value="29">29</option>
+<option value="30">30</option>
+<option value="31">31</option>
+</select>
+日
+            </td>
+          </tr>
+          <tr>
+            <td>開場、開演、終演時間（オプション）</td>
+            <td>
+              <p><span class="s">開場/入場開始時間(ある場合のみ)</span><br>
+              <select id="open_time_hour" name="open_time[hour]" class="input-small">
+<option value="">-</option>
+<option value="00">00</option>
+<option value="01">01</option>
+<option value="02">02</option>
+<option value="03">03</option>
+<option value="04">04</option>
+<option value="05">05</option>
+<option value="06">06</option>
+<option value="07">07</option>
+<option value="08">08</option>
+<option value="09">09</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+<option value="19">19</option>
+<option value="20">20</option>
+<option value="21">21</option>
+<option value="22">22</option>
+<option value="23">23</option>
+</select>
+時
+              <select id="open_time_minute" name="open_time[minute]" class="input-small">
+<option value="">-</option>
+<option value="00">00</option>
+<option value="05">05</option>
+<option value="10">10</option>
+<option value="15">15</option>
+<option value="20">20</option>
+<option value="25">25</option>
+<option value="30">30</option>
+<option value="35">35</option>
+<option value="40">40</option>
+<option value="45">45</option>
+<option value="50">50</option>
+<option value="55">55</option>
+</select>
+分</p>
+              <p><span class="s">開演時間(実際の公演/イベント開始時間)</span><br>
+              <select id="start_time_hour" name="start_time[hour]" class="input-small">
+<option value="">-</option>
+<option value="00">00</option>
+<option value="01">01</option>
+<option value="02">02</option>
+<option value="03">03</option>
+<option value="04">04</option>
+<option value="05">05</option>
+<option value="06">06</option>
+<option value="07">07</option>
+<option value="08">08</option>
+<option value="09">09</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+<option value="19">19</option>
+<option value="20">20</option>
+<option value="21">21</option>
+<option value="22">22</option>
+<option value="23">23</option>
+</select>
+時
+              <select id="start_time_minute" name="start_time[minute]" class="input-small">
+<option value="">-</option>
+<option value="00">00</option>
+<option value="05">05</option>
+<option value="10">10</option>
+<option value="15">15</option>
+<option value="20">20</option>
+<option value="25">25</option>
+<option value="30">30</option>
+<option value="35">35</option>
+<option value="40">40</option>
+<option value="45">45</option>
+<option value="50">50</option>
+<option value="55">55</option>
+</select>
+分</p>
+              <p><span class="s">終演時間(予想終了時間)</span><br>
+              <select id="end_time_hour" name="end_time[hour]" class="input-small">
+<option value="">-</option>
+<option value="00">00</option>
+<option value="01">01</option>
+<option value="02">02</option>
+<option value="03">03</option>
+<option value="04">04</option>
+<option value="05">05</option>
+<option value="06">06</option>
+<option value="07">07</option>
+<option value="08">08</option>
+<option value="09">09</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+<option value="19">19</option>
+<option value="20">20</option>
+<option value="21">21</option>
+<option value="22">22</option>
+<option value="23">23</option>
+</select>
+時
+              <select id="end_time_minute" name="end_time[minute]" class="input-small">
+<option value="">-</option>
+<option value="00">00</option>
+<option value="05">05</option>
+<option value="10">10</option>
+<option value="15">15</option>
+<option value="20">20</option>
+<option value="25">25</option>
+<option value="30">30</option>
+<option value="35">35</option>
+<option value="40">40</option>
+<option value="45">45</option>
+<option value="50">50</option>
+<option value="55">55</option>
+</select>
+分</p>
+              <p class="t2"><span class="s red">※終了時間は目安として設定してください。設定されない場合、自動的に終了時間は開場の4時間後,または開演の3時間後に設定されます。</span></p>
+            </td>
+          </tr>
+          <tr>
+            <td>出演者</td>
+            <td>
+              <ul id="selected_actors"></ul>
+              <p><select id="actors_initial"><option value="">頭文字を選んでください</option></select></p>
+              <p><select id="actors_list"></select>&nbsp;<input type="button" value="追加する" id="add_actors_btn" class="btn"></p>
+              <p><input id="actors_suggest" type="text" class="text_long" autocomplete="off" name="keyword" value="" placeholder="名前、キーワードから出演者を探す"></p>
+              <div class="gb_suggest">
+                <ul id="actors_search_result" class="result">
+                </ul>
+              </div>
+              <p><a href="/actors/add" target="_blank">→上記のリストに無い声優/アーティストを登録する</a></p>
+            </td>
+          </tr>
+          <tr>
+            <td>開催場所</td>
+            <td>
+              <p><select name="prefecture" id="prefecture_id">
+                <option value="">都道府県を選んでください</option>
+                  <option value="1">北海道 (529)</option>
+                  <option value="2">青森県 (79)</option>
+                  <option value="3">岩手県 (105)</option>
+                  <option value="4">宮城県 (303)</option>
+                  <option value="5">秋田県 (59)</option>
+                  <option value="6">山形県 (72)</option>
+                  <option value="7">福島県 (191)</option>
+                  <option value="8">茨城県 (209)</option>
+                  <option value="9">栃木県 (188)</option>
+                  <option value="10">群馬県 (182)</option>
+                  <option value="11">埼玉県 (551)</option>
+                  <option value="12">千葉県 (465)</option>
+                  <option value="13">東京都 (6166)</option>
+                  <option value="14">神奈川県 (898)</option>
+                  <option value="15">新潟県 (182)</option>
+                  <option value="16">富山県 (80)</option>
+                  <option value="17">石川県 (143)</option>
+                  <option value="18">福井県 (67)</option>
+                  <option value="19">山梨県 (115)</option>
+                  <option value="20">長野県 (195)</option>
+                  <option value="21">岐阜県 (124)</option>
+                  <option value="22">静岡県 (311)</option>
+                  <option value="23">愛知県 (923)</option>
+                  <option value="24">三重県 (100)</option>
+                  <option value="25">滋賀県 (82)</option>
+                  <option value="26">京都府 (296)</option>
+                  <option value="27">大阪府 (1220)</option>
+                  <option value="28">兵庫県 (383)</option>
+                  <option value="29">奈良県 (79)</option>
+                  <option value="30">和歌山県 (50)</option>
+                  <option value="31">鳥取県 (81)</option>
+                  <option value="32">島根県 (49)</option>
+                  <option value="33">岡山県 (144)</option>
+                  <option value="34">広島県 (228)</option>
+                  <option value="35">山口県 (93)</option>
+                  <option value="36">徳島県 (128)</option>
+                  <option value="37">香川県 (86)</option>
+                  <option value="38">愛媛県 (86)</option>
+                  <option value="39">高知県 (53)</option>
+                  <option value="40">福岡県 (469)</option>
+                  <option value="41">佐賀県 (60)</option>
+                  <option value="42">長崎県 (67)</option>
+                  <option value="43">熊本県 (102)</option>
+                  <option value="44">大分県 (64)</option>
+                  <option value="45">宮崎県 (56)</option>
+                  <option value="46">鹿児島県 (64)</option>
+                  <option value="47">沖縄県 (150)</option>
+                  <option value="90">海外 (1568)</option>
+              </select></p>
+              <p><select name="place_id" id="places_list"><option value="">選択してください</option></select></p>
+              <p><input id="places_suggest" autocomplete="off" type="text" class="text_long" name="keyword" value="" placeholder="名前、キーワードから会場を探す"></p>
+              <div class="gb_suggest">
+                <ul id="places_search_result" class="result">
+                </ul>
+              </div>
+              <p><a href="/places/add" target="_blank">→上記のリストに無い会場を登録</a></p>
+            </td>
+          </tr>
+          <tr>
+            <td>関連リンク</td>
+            <td><textarea class="span5 textarea" rows="3" placeholder="http://からはじまるURLを入力。改行で複数入力できます。" type="text" name="link"></textarea></td>
+          </tr>
+          <tr>
+            <td>詳細</td>
+            <td><textarea name="description" class="span5 textarea" cols="40" rows="10"></textarea></td>
+          </tr>
+          <tr>
+            <td>ハッシュタグ</td>
+            <td>#<input type="text" class="input-small" name="hashtag" placeholder="" value=""></td>
+          </tr>
+          <tr>
+            <td></td>
+            <td><input type="submit" value="確認画面へ" class="btn btn-primary"></td>
+          </tr>
+          <tr>
+            <td></td>
+            <td><p style="color:#ff0000;font-size: 11px;">※声優やアイドル、アーティストなど本人が出演しないイベントは登録しても削除される可能性があります</p></td>
+          </tr>
+        </tbody></table>
+        <div class="alert alert-error" style="display:none"></div>
+      </form>

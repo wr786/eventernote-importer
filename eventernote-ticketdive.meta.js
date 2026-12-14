@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Eventernote Ticket Importer
+// @name         Eventernote TicketDive Importer
 // @namespace    eventernote-ticketdive-importer
-// @version      0.2.0
+// @version      0.2.1
 // @homepageURL  https://github.com/wr786/eventernote-ticketdive-importer
 // @supportURL   https://github.com/wr786/eventernote-ticketdive-importer/issues
 // @updateURL    https://raw.githubusercontent.com/wr786/eventernote-ticketdive-importer/main/eventernote-ticketdive.meta.js
@@ -9,6 +9,8 @@
 // @description  支持 TicketDive / TIGET / LivePocket / Ticket Village；解析、核对并填写 Eventernote。
 // @match        https://www.eventernote.com/events/add*
 // @match        https://www.eventernote.com/events/*/edit*
+// @match        https://eventernote.com/events/add*
+// @match        https://eventernote.com/events/*/edit*
 // @match        https://ticketdive.com/event/*
 // @match        https://tiget.net/events/*
 // @match        https://livepocket.jp/e/*

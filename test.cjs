@@ -1,3 +1,4 @@
+(async () => {
 const assert = require('assert');
 const {parse}=require('./eventernote-ticketdive.user.js');
 const wrap = data => '<script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({props:{pageProps:data}}).replace(/</g,'\\u003c')+'</script>';
@@ -70,7 +71,7 @@ ui.window.GM_getValue = ()=>({events:result,savedAt:Date.now()});
 ui.window.GM_deleteValue = ()=>{removed=true;};
 ui.window.eval(source);
 const fill = [...ui.window.document.querySelectorAll('button')].find(b=>b.textContent.startsWith('填写所选字段'));
-assert(fill); fill.click();
+assert(fill); await fill.onclick();
 const controls = ui.window.document.querySelector('form').elements;
 assert.equal(controls.namedItem('event[name]').value,'テスト');
 assert.equal(controls.namedItem('event[date(1i)]').value,'2026');
@@ -81,7 +82,7 @@ assert.equal(controls.namedItem('event[open_time(5i)]').value,'40');
 assert.equal(controls.namedItem('start_time').value,'01:00');
 assert.equal(controls.namedItem('event[detail]').value,detail.event.detail);
 assert.equal(submitted,false); assert(changes>=9); assert(removed);
-controls.namedItem('event[name]').value='手动输入'; fill.click();
+controls.namedItem('event[name]').value='手动输入'; await fill.onclick();
 assert.equal(controls.namedItem('event[name]').value,'手动输入');
 assert(ui.window.document.querySelector('[role=status]').textContent.includes('已有内容'));
 const sourcePage = new JSDOM(ld(base),{url:'https://tiget.net/events/123',runScripts:'outside-only'});
@@ -101,3 +102,45 @@ assert(sameDay.warning); assert.equal(sameDay.start,'');
 const [rawBreaks] = parse('<h1>Site header</h1><h1 class="pg-event__header__title">Actual title</h1><script type="application/ld+json">{"@type":"Event","name":"Actual title","startDate":"2026-12-14T17:00:00+09:00","description":"OPEN 17:00\nSTART 18:00"}</script>','https://tiget.net/events/123');
 assert.equal(rawBreaks.title,'Actual title'); assert.equal(rawBreaks.start,'18:00');
 console.log('Invalid dates, ambiguous sessions and real TIGET markup regressions passed');
+
+const real = new JSDOM(fs.readFileSync('./fixtures/eventernote-add.html','utf8'), {url:'https://www.eventernote.com/events/add',runScripts:'outside-only'});
+const rd=real.window.document;
+real.window.GM_getValue=()=>({events:[result[0]],savedAt:Date.now()});
+real.window.GM_deleteValue=()=>{};
+rd.querySelector('#open_time_hour').addEventListener('change',()=>{
+  if(!rd.querySelector('#start_time_hour').value)rd.querySelector('#start_time_hour').value='01';
+  if(!rd.querySelector('#end_time_hour').value)rd.querySelector('#end_time_hour').value='04';
+  for(const id of ['open_time_minute','start_time_minute','end_time_minute'])if(!rd.getElementById(id).value)rd.getElementById(id).value='00';
+});
+rd.querySelector('#start_time_hour').addEventListener('change',()=>{rd.querySelector('#end_time_hour').value='05';});
+for(const [kind, name, id] of [['places','会場','123'],['actors','出演者','456']]) {
+  rd.getElementById(kind+'_suggest').addEventListener('keyup',()=>{
+    const li=rd.createElement('li');li.id='suggest_'+(kind==='places'?'place':'actor')+'_'+id;
+    li.textContent=name;const span=rd.createElement('span');span.textContent='追加する';li.append(span);
+    li.onclick=()=>{
+      if(kind==='places')rd.getElementById('places_list').add(new real.window.Option(name,id,true,true));
+      else {
+        rd.getElementById('actor_ids').value=id;
+        const selected=rd.createElement('li');selected.id='actor_'+id;selected.textContent=name;rd.getElementById('selected_actors').append(selected);
+      }
+      li.remove();rd.getElementById(kind+'_suggest').value='';
+    };
+    rd.getElementById(kind+'_search_result').append(li);
+  });
+}
+real.window.eval(source);
+const realFill=[...rd.querySelectorAll('button')].find(b=>b.textContent.startsWith('填写所选字段'));
+await realFill.onclick();
+assert.equal(rd.querySelector('[name=link]').value,result[0].url);
+assert.equal(rd.querySelector('#date_day').value,'14');
+assert.equal(rd.querySelector('#open_time_hour').value,'00');
+assert.equal(rd.querySelector('#open_time_minute').value,'40');
+assert.equal(rd.querySelector('#start_time_hour').value,'01');
+assert.equal(rd.querySelector('#start_time_minute').value,'00');
+assert.equal(rd.querySelector('#end_time_hour').value,'','Site-generated end time must be removed');
+assert.equal(rd.querySelector('#end_time_minute').value,'');
+assert.equal(rd.querySelector('#places_list').value,'123');
+assert.equal(rd.querySelector('#actor_ids').value,'456');
+console.log('Captured Eventernote form, native association and time-side-effect tests passed');
+
+})().catch(error => { console.error(error); process.exitCode=1; });

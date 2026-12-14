@@ -19,3 +19,85 @@ assert.deepEqual(parse(wrap({eventDetail:detail}),'https://ticketdive.com/event/
 assert.throws(()=>parse('<html>error</html>',''));
 assert.throws(()=>parse(wrap({eventDetail:{}}),''));
 console.log('Parser tests passed');
+
+const fs = require('node:fs');
+const {JSDOM} = require('jsdom');
+const {sourceURL, fieldKey, fieldValues, japanTime, parseDocument} = require('./eventernote-ticketdive.user.js');
+const dom = new JSDOM('');
+global.DOMParser = dom.window.DOMParser;
+const documentOf = html => new DOMParser().parseFromString(html, 'text/html');
+for (const [name, key] of Object.entries({
+  'event[date(1i)]':'year', 'event[date(2i)]':'month', 'event[date(3i)]':'day',
+  'event[open_time(4i)]':'openHour', 'event[start_time(5i)]':'startMinute',
+  'event[end_time(4i)]':'endHour', 'event_date':'date', 'event[title]':'title',
+  'event[name]':'title', 'event[url]':'url', 'event[detail]':'detail', 'open_hour':'openHour'
+})) assert.equal(fieldKey({name}), key, name);
+assert.equal(fieldKey({name:'event_date',id:'event_date',labels:[{textContent:'開催日'}]}),'date');
+assert.equal(fieldKey({name:'attendee_count'}),'');
+assert.equal(fieldValues({date:'',open:'',start:''}).month,undefined);
+assert.equal(fieldValues({date:'2026-12-14',open:'00:00'}).openHour,'00');
+assert.equal(japanTime('2026-12-14T17:00:00'),'2026-12-14T17:00');
+assert.equal(japanTime('2026-12-14'),'2026-12-14');
+assert.equal(sourceURL('https://t.livepocket.jp/e/a_b-1?x=1#ticket'),'https://t.livepocket.jp/e/a_b-1');
+for (const url of ['http://tiget.net/events/1','https://evil.test/events/1','https://tiget.net.evil.test/events/1','https://tiget.net/events/1/tickets','https://a:b@tiget.net/events/1']) assert.throws(()=>sourceURL(url));
+
+const ld = data => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g,'\\u003c')}</script>`;
+const base = {'@type':'MusicEvent',name:'テスト &amp; LIVE',startDate:'2026-12-14T18:00:00+09:00',location:{name:'会場'},performer:[{name:'出演A'},{name:'出演B'}],description:'OPEN 17:30 / START 18:00 / END 20:00'};
+for (const url of ['https://tiget.net/events/123','https://livepocket.jp/e/example','https://ticketvillage.jp/events/123']) {
+  const [ev] = parse(ld({'@graph':[base]}),url);
+  assert.equal(ev.title,'テスト & LIVE');
+  assert.equal(ev.date,'2026-12-14'); assert.equal(ev.open,'17:30'); assert.equal(ev.start,'18:00'); assert.equal(ev.end,'20:00');
+  assert.equal(ev.artists,'出演A、出演B'); assert.equal(ev.venue,'会場');
+}
+const [tiget] = parse(ld({...base,startDate:'2026-12-14T17:30:00+09:00',description:'時刻未定'}),'https://tiget.net/events/123');
+assert.equal(tiget.start,'', 'TIGET startDate must not be mistaken for show-start');
+const [multi] = parse(ld({...base,description:'2026年12月14日 OPEN 17:00 START 18:00\n2026年12月15日 OPEN 12:00 START 13:00'}),'https://tiget.net/events/123');
+assert.equal(multi.start,''); assert(multi.warning);
+const [markup] = parse(ld({...base,description:'<p>OPEN 17:30</p><script>alert(1)</script><p>START 18:00</p>'}),'https://tiget.net/events/123');
+assert(!markup.detail.includes('alert')); assert.equal(markup.start,'18:00');
+const [semantic] = parse('<main><h1>DOM event</h1><dl><dt>開催日</dt><dd>2026年12月14日</dd><dt>開場時間</dt><dd>17:30</dd><dt>開演時間</dt><dd>18:00</dd><dt>会場</dt><dd>ROCKTOWN</dd><dt>出演者</dt><dd>A、B</dd></dl></main>','https://livepocket.jp/e/example');
+assert.equal(semantic.open,'17:30'); assert.equal(semantic.start,'18:00'); assert.equal(semantic.venue,'ROCKTOWN');
+assert.throws(()=>parse('<main><h1>Verify you are human</h1></main>','https://livepocket.jp/e/example'));
+
+// Exercise the actual userscript handlers against a representative Rails form.
+const source = fs.readFileSync('./eventernote-ticketdive.user.js','utf8');
+const form = `<form><input name="event[name]"><select name="event[date(1i)]"><option></option><option>2026</option></select><select name="event[date(2i)]"><option></option><option value="12">12月</option></select><select name="event[date(3i)]"><option></option><option value="14">14日</option></select><select name="event[open_time(4i)]"><option></option><option value="0">0時</option></select><select name="event[open_time(5i)]"><option></option><option value="40">40分</option></select><input type="time" name="start_time"><input name="event[url]"><textarea name="event[detail]"></textarea><button type="submit">Submit</button></form>`;
+const ui = new JSDOM(form,{url:'https://www.eventernote.com/events/add',runScripts:'outside-only'});
+let submitted = false, changes = 0, removed = false;
+ui.window.document.querySelector('form').onsubmit = e => { submitted=true; e.preventDefault(); };
+ui.window.document.querySelector('form').addEventListener('change',()=>changes++);
+ui.window.GM_getValue = ()=>({events:result,savedAt:Date.now()});
+ui.window.GM_deleteValue = ()=>{removed=true;};
+ui.window.eval(source);
+const fill = [...ui.window.document.querySelectorAll('button')].find(b=>b.textContent.startsWith('填写所选字段'));
+assert(fill); fill.click();
+const controls = ui.window.document.querySelector('form').elements;
+assert.equal(controls.namedItem('event[name]').value,'テスト');
+assert.equal(controls.namedItem('event[date(1i)]').value,'2026');
+assert.equal(controls.namedItem('event[date(2i)]').value,'12');
+assert.equal(controls.namedItem('event[date(3i)]').value,'14');
+assert.equal(controls.namedItem('event[open_time(4i)]').value,'0');
+assert.equal(controls.namedItem('event[open_time(5i)]').value,'40');
+assert.equal(controls.namedItem('start_time').value,'01:00');
+assert.equal(controls.namedItem('event[detail]').value,detail.event.detail);
+assert.equal(submitted,false); assert(changes>=9); assert(removed);
+controls.namedItem('event[name]').value='手动输入'; fill.click();
+assert.equal(controls.namedItem('event[name]').value,'手动输入');
+assert(ui.window.document.querySelector('[role=status]').textContent.includes('已有内容'));
+const sourcePage = new JSDOM(ld(base),{url:'https://tiget.net/events/123',runScripts:'outside-only'});
+let saved;
+sourcePage.window.GM_setValue = (key,value)=>{saved=value;};
+sourcePage.window.eval(source);
+sourcePage.window.document.querySelector('button').click();
+assert.equal(saved.events[0].start,'18:00');
+assert.equal(sourcePage.window.document.querySelector('a').href,'https://www.eventernote.com/events/add');
+console.log('Platform, field mapping and userscript interaction tests passed');
+assert.equal(japanTime('2026-02-30T18:00:00+09:00'),'');
+assert.equal(japanTime('2026-02-30'),'');
+const [range] = parse('<main><h1>X</h1><div>2026年12月14日〜15日 OPEN 17:00 START 18:00</div></main>','https://ticketvillage.jp/events/123');
+assert(range.warning); assert.equal(range.open,''); assert.equal(range.start,'');
+const [sameDay] = parse(ld({...base,description:'1部 OPEN 12:00 START 13:00\n2部 OPEN 17:00 START 18:00'}),'https://tiget.net/events/123');
+assert(sameDay.warning); assert.equal(sameDay.start,'');
+const [rawBreaks] = parse('<h1>Site header</h1><h1 class="pg-event__header__title">Actual title</h1><script type="application/ld+json">{"@type":"Event","name":"Actual title","startDate":"2026-12-14T17:00:00+09:00","description":"OPEN 17:00\nSTART 18:00"}</script>','https://tiget.net/events/123');
+assert.equal(rawBreaks.title,'Actual title'); assert.equal(rawBreaks.start,'18:00');
+console.log('Invalid dates, ambiguous sessions and real TIGET markup regressions passed');

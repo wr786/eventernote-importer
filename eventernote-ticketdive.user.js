@@ -1,49 +1,236 @@
 // ==UserScript==
-// @name         Eventernote TicketDive Importer
+// @name         Eventernote Ticket Importer
 // @namespace    eventernote-ticketdive-importer
-// @version      0.1.1
+// @version      0.2.0
 // @homepageURL  https://github.com/wr786/eventernote-ticketdive-importer
 // @supportURL   https://github.com/wr786/eventernote-ticketdive-importer/issues
 // @updateURL    https://raw.githubusercontent.com/wr786/eventernote-ticketdive-importer/main/eventernote-ticketdive.meta.js
 // @downloadURL  https://raw.githubusercontent.com/wr786/eventernote-ticketdive-importer/main/eventernote-ticketdive.user.js
-// @description  粘贴 TicketDive 链接，解析并辅助填写 Eventernote；提交前人工核对。
+// @description  支持 TicketDive / TIGET / LivePocket / Ticket Village；解析、核对并填写 Eventernote。
 // @match        https://www.eventernote.com/events/add*
 // @match        https://www.eventernote.com/events/*/edit*
+// @match        https://ticketdive.com/event/*
+// @match        https://tiget.net/events/*
+// @match        https://livepocket.jp/e/*
+// @match        https://t.livepocket.jp/e/*
+// @match        https://ticketvillage.jp/events/*
+// @grant        GM_setValue
+// @grant        GM_getValue
+// @grant        GM_deleteValue
 // @grant        GM_xmlhttpRequest
 // @connect      ticketdive.com
+// @connect      tiget.net
+// @connect      livepocket.jp
+// @connect      t.livepocket.jp
+// @connect      ticketvillage.jp
 // @run-at       document-idle
 // ==/UserScript==
 
 (function () {
   'use strict';
-  function parse(html, url) {
+  function parseTicketDive(html, url) {
     const match = html.match(/<script\b(?=[^>]*\bid=["']__NEXT_DATA__["'])[^>]*>([\s\S]*?)<\/script>/i);
     if (!match) throw Error('未找到 TicketDive 数据，页面结构可能发生变化。');
     const props = JSON.parse(match[1]).props?.pageProps;
     const data = props?.__superjsonProps?.json?.eventDetail || props?.eventDetail;
     if (!data?.event?.name || !data.stages?.length) throw Error('缺少活动名称或场次数据。');
-    const local = value => {
-      if (!value || !Number.isFinite(Date.parse(value))) return '';
-      return new Date(Date.parse(value) + 9 * 3600000).toISOString().slice(0,16);
-    };
+    const local = japanTime;
     return data.stages.filter(s => !s.isDeleted).map(s => ({
       title: data.event.name, venue: s.venue?.name || s.stageName || '',
-      date: local(s.startStage).slice(0,10), open: local(s.openVenue).slice(11),
-      start: local(s.startStage).slice(11), artists: (s.artists || []).map(a => a.name).join('、'),
+      date: local(s.startStage || s.openVenue).slice(0,10), open: local(s.openVenue).slice(11),
+      start: local(s.startStage).slice(11), end: local(s.endStage).slice(11), artists: (s.artists || []).map(a => a.name).join('、'),
       url, detail: data.event.detail || ''
     }));
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { parse }; return; }
+  const platforms = {
+    'ticketdive.com': /^\/event\/[^/]+\/?$/,
+    'tiget.net': /^\/events\/\d+\/?$/,
+    'livepocket.jp': /^\/e\/[\w-]+\/?$/,
+    't.livepocket.jp': /^\/e\/[\w-]+\/?$/,
+    'ticketvillage.jp': /^\/events\/\d+\/?$/
+  };
+  function sourceURL(value) {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || !platforms[url.hostname]?.test(url.pathname)) {
+      throw Error('请输入 TicketDive、TIGET、LivePocket 或 Ticket Village 的活动详情链接。');
+    }
+    url.search = ''; url.hash = '';
+    return url.href;
+  }
+  function validDate(value) {
+    const stamp = Date.parse(value + 'T00:00:00Z');
+    return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0,10) === value;
+  }
+  function japanTime(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(value) || !validDate(value.slice(0,10))) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : value + '+09:00';
+    if (!Number.isFinite(Date.parse(normalized))) return '';
+    return new Date(Date.parse(normalized) + 9 * 3600000).toISOString().slice(0,16);
+  }
+  function fieldKey(field) {
+    const ids = [field.name, field.id].filter(Boolean).join(' ').toLowerCase();
+    const part = ids.match(/(?:\(|_)([1-5])i\)?(?:\]|\b)/)?.[1];
+    const time = /(?:^|[^a-z])open(?:[^a-z]|$)/.test(ids) ? 'open' : /(?:^|[^a-z])start(?:[^a-z]|$)/.test(ids) ? 'start' : /(?:^|[^a-z])(?:end|finish)(?:[^a-z]|$)/.test(ids) ? 'end' : '';
+    if (part) {
+      if (time) return part === '4' ? time + 'Hour' : part === '5' ? time + 'Minute' : '';
+      if (/date/.test(ids)) return {1:'year',2:'month',3:'day'}[part] || '';
+    }
+    const tokens = ids.replace(/[^a-z0-9]+/g, '_');
+    if (time && /hour/.test(tokens)) return time + 'Hour';
+    if (time && /min/.test(tokens)) return time + 'Minute';
+    if (time && /time|open|start|end|finish/.test(tokens)) return time;
+    if (/(?:^|_)year(?:_|$)/.test(tokens)) return 'year';
+    if (/(?:^|_)month(?:_|$)/.test(tokens)) return 'month';
+    if (/(?:^|_)day(?:_|$)/.test(tokens)) return 'day';
+    if (/(?:^|_)(?:event_)?date(?:_|$)/.test(tokens)) return 'date';
+    if (/(?:^|_)(?:event_name|event_title|title)(?:_|$)/.test(tokens)) return 'title';
+    if (/(?:^|_)(?:url|website|official_url)(?:_|$)/.test(tokens)) return 'url';
+    if (/detail|description|note/.test(tokens)) return 'detail';
+    const text = [field.placeholder, ...Array.from(field.labels || [], l => l.textContent)].filter(Boolean).join(' ');
+    if (/イベント名|公演名/.test(text)) return 'title';
+    if (/開催日/.test(text) && field.type === 'date') return 'date';
+    if (field.type === 'time' && /開場/.test(text)) return 'open';
+    if (field.type === 'time' && /開演/.test(text)) return 'start';
+    if (field.type === 'time' && /終演/.test(text)) return 'end';
+    if (/公式サイト|関連URL/.test(text)) return 'url';
+    if (/詳細|備考|概要/.test(text)) return 'detail';
+    return '';
+  }
+  function fieldValues(ev) {
+    const values = {title:ev.title, date:ev.date, url:ev.url, detail:ev.detail};
+    if (ev.date) Object.assign(values, {year:ev.date.slice(0,4), month:String(Number(ev.date.slice(5,7))), day:String(Number(ev.date.slice(8,10)))});
+    for (const key of ['open','start','end']) {
+      if (ev[key]) Object.assign(values, {[key]:ev[key], [key+'Hour']:ev[key].slice(0,2), [key+'Minute']:ev[key].slice(3)});
+    }
+    return values;
+  }
+  function parse(html, url) {
+    url = sourceURL(url);
+    if (new URL(url).hostname === 'ticketdive.com') return parseTicketDive(html, url);
+    if (typeof DOMParser === 'undefined') throw Error('此平台需要浏览器 DOMParser。');
+    return parseDocument(new DOMParser().parseFromString(html, 'text/html'), url);
+  }
+  function parseDocument(doc, url) {
+    url = sourceURL(url);
+    if (new URL(url).hostname === 'ticketdive.com') return parseTicketDive(doc.documentElement.outerHTML, url);
+    const text = node => {
+      if (!node) return '';
+      const copy = node.cloneNode(true);
+      copy.querySelectorAll('script,style,noscript,iframe').forEach(n => n.remove());
+      copy.querySelectorAll('br').forEach(n => n.replaceWith('\n'));
+      copy.querySelectorAll('p,div,dl,dt,dd,li,h1,h2,h3').forEach(n => n.append('\n'));
+      return copy.textContent.replace(/\r/g,'').replace(/[ \t]+/g,' ').replace(/\n[ \t]+/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+    };
+    // Decode remote markup in an inert document; never attach it to the live page.
+    const plain = value => text(new DOMParser().parseFromString(String(value || ''), 'text/html').body);
+    const records = [];
+    function collect(data) {
+      if (Array.isArray(data)) return data.forEach(collect);
+      if (!data || typeof data !== 'object') return;
+      const types = [].concat(data['@type'] || []);
+      if (!data.subEvent && types.some(t => /^(?:Event|MusicEvent|Festival)$/.test(t))) records.push(data);
+      if (data['@graph']) collect(data['@graph']);
+      if (data.subEvent) collect(data.subEvent);
+    }
+    doc.querySelectorAll('script[type="application/ld+json"]').forEach(node => {
+      try {
+        // TIGET emits literal line breaks inside JSON-LD description strings.
+        const json = node.textContent.replace(/"(?:\\.|[^"\\])*"/g, value => value.replace(/[\u0000-\u001f]/g, ch => JSON.stringify(ch).slice(1,-1)));
+        collect(JSON.parse(json));
+      } catch { /* Other site metadata may not be JSON. */ }
+    });
+    const section = doc.querySelector('.pg-event__detail__description, #event_detail, .event_detail, [itemprop="description"]');
+    const body = text(section || doc.querySelector('main, article, #content') || doc.body);
+    const pageText = text(doc.querySelector('main, article, #content') || doc.body);
+    function labelled(pattern) {
+      for (const node of doc.querySelectorAll('dt,th,.pg-event__detail__title')) {
+        if (pattern.test(text(node))) return text(node.nextElementSibling);
+      }
+      return '';
+    }
+    const dateText = labelled(/^開催日$|^日程$/) || text(doc.querySelector('[itemprop=\"startDate\"]'));
+    const fallbackTitle = text(doc.querySelector('h1.pg-event__header__title') || doc.querySelector('h1'));
+    const line = pattern => pageText.split('\n').map(v => v.trim()).find(v => pattern.test(v)) || '';
+    function named(pattern) {
+      const lines = body.split('\n').map(v => v.trim()).filter(Boolean);
+      const index = lines.findIndex(v => pattern.test(v));
+      if (index < 0) return '';
+      const value = lines[index].replace(pattern,'').trim();
+      return value || lines[index+1] || '';
+    }
+    function clock(value, pattern) {
+      const before = value.match(new RegExp('(?:' + pattern + ')[ \t:：]*([0-2]?\\d[:：][0-5]\\d)', 'i'));
+      const after = value.match(new RegExp('([0-2]?\\d[:：][0-5]\\d)[ \t]*(?:' + pattern + ')', 'i'));
+      const found = before?.[1] || after?.[1] || '';
+      if (found && Number(found.split(/[:：]/)[0]) > 23) return '';
+      return found ? found.replace('：',':').padStart(5,'0') : '';
+    }
+    const dated = value => {
+      const m = value.match(/(20\d{2})[年./-]\s*(\d{1,2})[月./-]\s*(\d{1,2})/);
+      const date = m ? `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}` : '';
+      return validDate(date) ? date : '';
+    };
+    const sources = records.length ? records : [{}];
+    const events = sources.map(data => {
+      const detail = data.description ? plain(data.description) : body;
+      const timing = labelled(/^時間$|^開場.*開演$/) || detail;
+      const local = japanTime(data.startDate);
+      const dates = [...new Set([...detail.matchAll(/20\d{2}[年./-]\s*\d{1,2}[月./-]\s*\d{1,2}/g)].map(m => dated(m[0])))];
+      const rangeText = dateText || line(/20\d{2}[年./-]/);
+      const showTimes = [...timing.matchAll(/(?:START|開演)[ \t:：]*([0-2]?\d[:：][0-5]\d)|([0-2]?\d[:：][0-5]\d)[ \t]*開演/gi)].map(m => m[1] || m[2]);
+      const multi = new Set(showTimes).size > 1 || /[〜～~]/.test(rangeText) || (dates.length > 1 && (!data.startDate || records.length === 1));
+      const performers = [].concat(data.performer || []).map(a => plain(typeof a === 'string' ? a : a.name)).filter(Boolean);
+      const open = clock(timing, 'OPEN|開場(?:時間)?') || clock('OPEN ' + labelled(/^開場(?:時間)?$/), 'OPEN');
+      const start = clock(timing, 'START|開演(?:時間)?') || clock('START ' + labelled(/^開演(?:時間)?$/), 'START');
+      return {
+        title:plain(data.name) || fallbackTitle,
+        date:local.slice(0,10) || dated(dateText) || dated(line(/20\d{2}[年./-]/)),
+        open:multi ? '' : open,
+        // TIGET startDate can mean doors-open, not show-start.
+        start:multi ? '' : start || (new URL(url).hostname !== 'tiget.net' ? local.slice(11) : ''),
+        end:multi ? '' : clock(timing, 'END|終演(?:時間)?') || japanTime(data.endDate).slice(11),
+        venue:plain(data.location?.name) || labelled(/^会場$/) || named(/^[■◆◼︎【\s]*会場[】\s:：]*/),
+        artists:performers.join('、') || labelled(/^出演者?$|^出演アーティスト$/) || named(/^[■◆◼︎【\s]*(?:出演者|出演)[】\s:：]*/),
+        url, detail,
+        warning:multi ? '检测到多日或多场次信息，时间未自动选择。请按原文确认日期和场次后填写。' : ''
+      };
+    }).filter(ev => ev.title && ev.date);
+    if (!events.length) throw Error('未读取到活动名称和日期。请打开活动详情页，等待加载完成后点击“带到 Eventernote”。');
+    return events;
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { parse, sourceURL, fieldKey, fieldValues, japanTime, parseDocument }; return; }
 
+  if (location.hostname !== 'www.eventernote.com') {
+    const send = document.createElement('button');
+    send.type = 'button'; send.textContent = '带到 Eventernote';
+    send.style.cssText = 'position:fixed;right:20px;bottom:24px;z-index:2147483647;padding:12px 18px;background:#234f91;color:white;border:0;border-radius:6px;font:16px sans-serif;cursor:pointer';
+    document.body.append(send);
+    send.onclick = () => {
+      try {
+        const events = parseDocument(document, location.href);
+        GM_setValue('pendingImport', {events, savedAt:Date.now()});
+        send.textContent = '已读取，打开 Eventernote 新增页';
+        let link = document.getElementById('en-import-link');
+        if (!link) {
+          link = document.createElement('a'); link.id = 'en-import-link';
+          link.href = 'https://www.eventernote.com/events/add'; link.target = '_blank'; link.rel = 'noopener';
+          link.textContent = '打开 Eventernote →'; link.style.cssText = send.style.cssText + ';bottom:80px';
+          document.body.append(link);
+        }
+      } catch (e) { send.textContent = e.message + '（点击重试）'; }
+    };
+    return;
+  }
   const root = document.createElement('section');
   root.style.cssText = 'margin:16px;padding:16px;border:2px solid #4671b9;background:#fff;color:#222;position:relative;z-index:10;font:14px/1.6 sans-serif';
-  const heading = document.createElement('strong'); heading.textContent = 'TicketDive → Eventernote 导入'; root.append(heading);
-  const input = document.createElement('input'); input.type = 'url'; input.placeholder = 'https://ticketdive.com/event/…'; input.style.cssText='display:block;width:95%;margin:10px 0'; root.append(input);
+  const heading = document.createElement('strong'); heading.textContent = '票务活动 → Eventernote 导入'; root.append(heading);
+  const input = document.createElement('input'); input.type = 'url'; input.placeholder = 'TicketDive / TIGET / LivePocket / Ticket Village 活动链接'; input.setAttribute('aria-label','票务活动链接'); input.style.cssText='display:block;width:95%;margin:10px 0'; root.append(input);
   const load = document.createElement('button'); load.type='button'; load.textContent='解析链接'; root.append(load);
-  const status = document.createElement('p'); root.append(status);
+  const status = document.createElement('p'); status.setAttribute('role','status'); root.append(status);
   const result = document.createElement('div'); root.append(result);
   (document.querySelector('main') || document.body).prepend(root);
-  const fields = () => [...document.querySelectorAll('input,textarea,select')].filter(e => !root.contains(e) && !['hidden','submit','button','password','checkbox','radio'].includes(e.type));
+  const fields = () => [...document.querySelectorAll('input,textarea,select')].filter(e => !root.contains(e) && !e.disabled && !e.readOnly && !['hidden','submit','button','password','checkbox','radio'].includes(e.type) && e.closest('form'));
   function label(e) {
     return [e.name,e.id,e.placeholder,...[...(e.labels || [])].map(l=>l.textContent)].filter(Boolean).join(' ');
   }
@@ -51,38 +238,41 @@
     if (e.tagName === 'SELECT') {
       const option = [...e.options].find(o=>o.value===value || o.textContent.trim()===value || (value !== '' && /^\d+$/.test(value) && /^\d+\D*$/.test(o.textContent.trim()) && Number(o.textContent.replace(/\D/g,''))===Number(value)));
       if (!option) throw Error('下拉选项不匹配：'+value);
-      e.value=option.value;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,option.value);
     } else {
       const proto = e.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       Object.getOwnPropertyDescriptor(proto,'value').set.call(e,value);
+      if(e.value !== value)throw Error('目标字段不接受此值：'+value);
     }
     e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true}));
   }
   function preview(events) {
     result.replaceChildren();
-    const stage = document.createElement('select'); events.forEach((ev,i)=>stage.add(new Option(`${ev.date} ${ev.start} ${ev.venue}`,String(i)))); result.append(stage);
+    const stage = document.createElement('select'); stage.setAttribute('aria-label','导入场次'); events.forEach((ev,i)=>stage.add(new Option(`${ev.date} ${ev.start} ${ev.venue}`,String(i)))); result.append(stage);
     const panel = document.createElement('div'); result.append(panel);
     function draw() {
       panel.replaceChildren(); const ev=events[Number(stage.value)];
-      const note=document.createElement('p'); note.textContent='日本时间。会场和出演者请在站内搜索并选中关联条目；脚本不写入隐藏 ID，也不会自动提交。已有值的字段会跳过。';panel.append(note);
+      if(ev.warning){const warning=document.createElement('p');warning.textContent=ev.warning;panel.append(warning);}
+      const note=document.createElement('p'); note.textContent='日本时间。会场和出演者请在站内搜索并选中关联条目；脚本不写入隐藏 ID，也不会自动提交。已有文本会跳过；下拉框会按导入值替换（包括默认日期、时间），请核对。';panel.append(note);
       const controls=[];
-      const values={title:ev.title,date:ev.date,year:ev.date.slice(0,4),month:String(Number(ev.date.slice(5,7))),day:String(Number(ev.date.slice(8,10))),open:ev.open,openHour:ev.open.slice(0,2),openMinute:ev.open.slice(3),start:ev.start,startHour:ev.start.slice(0,2),startMinute:ev.start.slice(3),url:ev.url,detail:ev.detail};
-      const patterns={title:/event.*(?:name|title)|イベント名|公演名/i,date:/^(?:event_)?date$|開催日$/i,year:/year|開催年/i,month:/month/i,day:/(?:^|_)day$/i,open:/^open(?:_time)?$|開場時間/i,openHour:/open.*hour/i,openMinute:/open.*min/i,start:/^start(?:_time)?$|開演時間/i,startHour:/start.*hour/i,startMinute:/start.*min/i,url:/url|公式サイト/i,detail:/detail|description|概要|備考|詳細/i};
+      const values=fieldValues(ev);
       for(const [key,value] of Object.entries(values)) {
         if(!value)continue;
         const row=document.createElement('div'); const caption=document.createElement('span');caption.textContent=key+' → ';row.append(caption);
-        const select=document.createElement('select'); select.add(new Option('不填写 / 选择目标字段',''));
+        const select=document.createElement('select'); select.add(new Option('不填写 / 选择目标字段','')); select.setAttribute('aria-label',key+' 目标字段');
         const available=fields(); available.forEach((f,i)=>select.add(new Option(label(f)||`${f.tagName} ${i}`,String(i))));
-        const matches=available.map((f,i)=>patterns[key].test(label(f))?i:-1).filter(i=>i>=0);
+        const matches=available.map((f,i)=>fieldKey(f)===key?i:-1).filter(i=>i>=0);
         if(matches.length===1)select.value=String(matches[0]); row.append(select);
-        const edit=document.createElement(key==='detail'?'textarea':'input');edit.value=value;edit.style.cssText='display:block;width:95%;margin:4px 0 10px';row.append(edit); panel.append(row);controls.push({select,edit,available,key});
+        const edit=document.createElement(key==='detail'?'textarea':'input');edit.value=value;edit.setAttribute('aria-label',key+' 导入值');edit.style.cssText='display:block;width:95%;margin:4px 0 10px';row.append(edit); panel.append(row);controls.push({select,edit,available,key});
       }
       const refs=document.createElement('p'); refs.textContent=`会场：${ev.venue}　出演：${ev.artists}`;panel.append(refs);
       const fill=document.createElement('button');fill.type='button';fill.textContent='填写所选字段（不提交）';panel.append(fill);
       fill.onclick=()=>{
         let done=0; const issues=[]; const used=new Set();
-        for(const c of controls){if(c.select.value==='')continue; const target=c.available[Number(c.select.value)];
+        for(const c of controls){if(c.select.value===''){issues.push(c.key+'：未匹配目标字段');continue;} const target=c.available[Number(c.select.value)];
+          if(!target.isConnected){issues.push(c.key+'：表单已变化，请重新解析');continue;}
           if(used.has(target)){issues.push(c.key+'：目标字段重复');continue;}used.add(target);
+          if(target.value===c.edit.value)continue;
           if(target.value && target.tagName!=='SELECT'){issues.push(c.key+'：已有内容，已跳过');continue;}
           try{set(target,c.edit.value);done++;}catch(e){issues.push(c.key+'：'+e.message);}
         }
@@ -91,11 +281,20 @@
     }
     stage.onchange=draw;draw();
   }
+  const saved = GM_getValue('pendingImport', null);
+  if (saved && Date.now() - saved.savedAt < 30 * 60 * 1000) {
+    try {
+      const events = saved.events;
+      if (!Array.isArray(events) || !events.length || events.some(ev => !ev || typeof ev.title !== 'string' || !ev.date || sourceURL(ev.url) !== ev.url)) throw Error('暂存活动数据无效，请重新读取。');
+      preview(events); status.textContent = '已读取票务页暂存内容，请核对后填写。';
+    } catch (e) { status.textContent = e.message; }
+  }
+  GM_deleteValue('pendingImport');
   load.onclick=()=>{
-    let url;try { url=new URL(input.value.trim()); if(url.protocol!=='https:' || url.hostname!=='ticketdive.com' || !/^\/event\/[^/]+\/?$/.test(url.pathname))throw Error();url.search='';url.hash=''; }catch {status.textContent='请输入有效的 https://ticketdive.com/event/… 链接。';return;}
+    let url;try { url=new URL(sourceURL(input.value.trim())); }catch(e) {status.textContent=e.message;return;}
     load.disabled=true;status.textContent='正在读取…';result.replaceChildren();
     GM_xmlhttpRequest({method:'GET',url:url.href,anonymous:true,timeout:20000,
-      onload:r=>{load.disabled=false;try{if(r.status!==200)throw Error('HTTP '+r.status);const events=parse(r.responseText,url.href);if(!events.length)throw Error('没有可导入的场次');preview(events);status.textContent=`解析到 ${events.length} 个场次，请核对并选择字段。`;}catch(e){status.textContent=e.message;}},
+      onload:r=>{load.disabled=false;try{if(r.status!==200)throw Error('HTTP '+r.status+'。可在票务详情页完成验证后点击“带到 Eventernote”。');if(r.finalUrl && sourceURL(r.finalUrl)!==url.href)throw Error('页面跳转，请打开最终活动详情链接重新导入。');const events=parse(r.responseText,url.href);if(!events.length)throw Error('没有可导入的场次');preview(events);status.textContent=`解析到 ${events.length} 个场次，请核对并选择字段。`;}catch(e){status.textContent=e.message;}},
       onerror:()=>{load.disabled=false;status.textContent='读取失败，请检查网络和油猴跨域权限。';},
       ontimeout:()=>{load.disabled=false;status.textContent='请求超时，请重试。';}
     });

@@ -54,3 +54,9 @@ npm test
 
 - https://ticketdive.com/event/Kirafore-Newcomer-Welcome-FreeSP
 - https://tiget.net/events/507700
+
+### 浏览器验收（2026-12-14，0.2.3）
+
+已在 Chrome / Tampermonkey 5.5.1 的登录后新增页，使用上述 TicketDive 活动完成真实填写：标题、2026-12-13、开场 16:40、开演 17:00、相关链接、介绍，以及煌めき☆アンフォレント出演者和 LIVE HOUSE＆CLUB ANTHEM AKIBA(アンセムアキバ)会场关联均生效。来源未提供终演，终演保持空白。测试停留在填写页，没有进入确认页或创建活动。
+
+油猴的此脚本“检查更新”已开启；实际通过油猴更新检查从仓库拉取了 0.2.2 和 0.2.3，确认更新链路可用。自动检查按油猴周期执行，不是每次 Git 提交立即推送。

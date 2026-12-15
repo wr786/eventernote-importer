@@ -5,7 +5,7 @@
 ## 安装和使用
 
 1. 安装官方 Tampermonkey 扩展。
-2. 打开[安装链接](https://raw.githubusercontent.com/wr786/eventernote-importer/main/eventernote-ticketdive.user.js)，在 Tampermonkey 中确认安装。也可从管理面板的“实用工具 → 从 URL 安装”粘贴该地址。
+2. 打开 [Greasy Fork 发布页](https://greasyfork.org/zh-CN/scripts/610970-eventernote-importer)，点击安装并在 Tampermonkey 中确认。也可使用 [GitHub 安装链接](https://raw.githubusercontent.com/wr786/eventernote-importer/main/eventernote-ticketdive.user.js)。
 3. 登录 Eventernote，打开 https://www.eventernote.com/events/add 。在顶部面板粘贴活动详情链接，点击“解析链接”。首次请求时允许对应票务域名的访问权限。
 4. 选择场次，核对日本时间和目标字段，点击“填写所选字段（不提交）”。没有自动匹配的字段可在下拉框中手动指定，填写结果会列出未匹配项。
 5. 填写时会通过 Eventernote 原生搜索控件匹配会场、出演者，只有唯一同名候选才自动选择；会场比较时忽略 `LIVE HOUSE＆CLUB` 装饰前缀及括号内的片假名读音。未找到或存在歧义时，按提示手动选择。检查重复活动，再使用 Eventernote 自带按钮确认、提交。
@@ -37,7 +37,7 @@
 
 仅允许上述活动详情 URL，匿名请求票务页面，不向票务站发送 Eventernote 的登录信息。远程内容以纯文本显示，不注入活动 HTML；不会伪造关联 ID 或自动发布活动。新增票务页面匹配规则和暂存权限后，Tampermonkey 可能要求重新确认授权。
 
-仓库地址为 `wr786/eventernote-importer`，`@updateURL` 和 `@downloadURL` 已指向新仓库。脚本保留原 `@namespace` 和文件名，供已安装版本继续更新；不要重新使用旧仓库名，以免 GitHub 的旧地址重定向失效。发布时同步 `eventernote-ticketdive.meta.js` 和完整脚本的元数据。Tampermonkey 按更新检查周期拉取新版本，也可手动检查。
+仓库地址为 `wr786/eventernote-importer`，`@updateURL` 和 `@downloadURL` 已指向新仓库。脚本保留原 `@namespace` 和文件名，供已安装版本继续更新；不要重新使用旧仓库名，以免 GitHub 的旧地址重定向失效。发布时同步 `eventernote-ticketdive.meta.js` 和完整脚本的元数据。Greasy Fork 已设置为从 GitHub `main` 分支定期自动同步代码。Tampermonkey 按更新检查周期拉取新版本，也可手动检查；不是每次 Git 提交立即推送。
 
 ## 开发验证
 

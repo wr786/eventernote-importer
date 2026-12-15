@@ -1,5 +1,5 @@
 {
-  "name": "eventernote-ticketdive-importer",
+  "name": "eventernote-importer",
   "private": true,
   "scripts": {
     "test": "node --check eventernote-ticketdive.user.js && node test.cjs"

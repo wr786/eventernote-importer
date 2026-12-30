@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         Eventernote Importer
 // @namespace    eventernote-ticketdive-importer
-// @version      0.2.6
+// @version      0.2.7
 // @homepageURL  https://github.com/wr786/eventernote-importer
 // @supportURL   https://github.com/wr786/eventernote-importer/issues
 // @updateURL    https://raw.githubusercontent.com/wr786/eventernote-importer/main/eventernote-ticketdive.meta.js
 // @downloadURL  https://raw.githubusercontent.com/wr786/eventernote-importer/main/eventernote-ticketdive.user.js
-// @description  支持 TicketDive / TIGET / LivePocket / Ticket Village；解析、核对并填写 Eventernote。
+// @description  支持 TicketDive / TIGET / LivePocket / Ticket Village / TimeTree；解析、核对并填写 Eventernote。
 // @match        https://www.eventernote.com/events/add*
 // @match        https://www.eventernote.com/events/*/edit*
 // @match        https://eventernote.com/events/add*
@@ -16,6 +16,7 @@
 // @match        https://livepocket.jp/e/*
 // @match        https://t.livepocket.jp/e/*
 // @match        https://ticketvillage.jp/events/*
+// @match        https://timetreeapp.com/public_calendars/*/events/*
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_deleteValue
@@ -25,6 +26,7 @@
 // @connect      livepocket.jp
 // @connect      t.livepocket.jp
 // @connect      ticketvillage.jp
+// @connect      timetreeapp.com
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -49,12 +51,13 @@
     'tiget.net': /^\/events\/\d+\/?$/,
     'livepocket.jp': /^\/e\/[\w-]+\/?$/,
     't.livepocket.jp': /^\/e\/[\w-]+\/?$/,
-    'ticketvillage.jp': /^\/events\/\d+\/?$/
+    'ticketvillage.jp': /^\/events\/\d+\/?$/,
+    'timetreeapp.com': /^\/public_calendars\/[\w-]+\/events\/\d+\/?$/
   };
   function sourceURL(value) {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password || url.port || !platforms[url.hostname]?.test(url.pathname)) {
-      throw Error('请输入 TicketDive、TIGET、LivePocket 或 Ticket Village 的活动详情链接。');
+      throw Error('请输入 TicketDive、TIGET、LivePocket、Ticket Village 或 TimeTree 公开活动的详情链接。');
     }
     url.search = ''; url.hash = '';
     return url.href;
@@ -154,8 +157,8 @@
     const dateText = labelled(/^開催日$|^日程$/) || text(doc.querySelector('[itemprop=\"startDate\"]'));
     const fallbackTitle = text(doc.querySelector('h1.pg-event__header__title') || doc.querySelector('h1'));
     const line = pattern => pageText.split('\n').map(v => v.trim()).find(v => pattern.test(v)) || '';
-    function named(pattern) {
-      const lines = body.split('\n').map(v => v.trim()).filter(Boolean);
+    function named(pattern, source = body) {
+      const lines = source.split('\n').map(v => v.trim()).filter(Boolean);
       const index = lines.findIndex(v => pattern.test(v));
       if (index < 0) return '';
       const value = lines[index].replace(pattern,'').trim();
@@ -173,6 +176,51 @@
       const date = m ? `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}` : '';
       return validDate(date) ? date : '';
     };
+    if (new URL(url).hostname === 'timetreeapp.com') {
+      const node = doc.getElementById('react-data');
+      if (!node) throw Error('未找到 TimeTree 公开活动数据，请确认活动公开且链接有效。');
+      const state = JSON.parse(node.textContent);
+      const event = state.public_event;
+      const [, calendar, id] = new URL(url).pathname.match(/^\/public_calendars\/([^/]+)\/events\/(\d+)/);
+      if (!event || event.id !== id || typeof event.title !== 'string' || !event.title.trim() ||
+          (state.public_calendar?.alias_code && state.public_calendar.alias_code !== calendar)) {
+        throw Error('TimeTree 活动数据与链接不匹配。');
+      }
+      if (typeof event.start_at !== 'number' || !Number.isFinite(new Date(event.start_at).getTime()) || typeof event.all_day !== 'boolean') {
+        throw Error('TimeTree 缺少有效的活动日期。');
+      }
+      const allDay = event.all_day;
+      if (allDay && (typeof event.start_timezone !== 'string' || !event.start_timezone)) throw Error('TimeTree 全天日程缺少日期时区。');
+      const startLocal = japanTime(new Date(event.start_at).toISOString());
+      const endLocal = typeof event.end_at === 'number' && Number.isFinite(new Date(event.end_at).getTime()) && event.end_at > event.start_at
+        ? japanTime(new Date(event.end_at).toISOString()) : '';
+      // All-day dates belong to the source timezone, not the computer's timezone or JST.
+      const calendarDate = allDay ? new Intl.DateTimeFormat('sv-SE', {timeZone:event.start_timezone, year:'numeric', month:'2-digit', day:'2-digit'}) : null;
+      const date = allDay ? calendarDate.format(event.start_at) : startLocal.slice(0,10);
+      const detail = plain(event.overview);
+      const timing = detail.normalize('NFKC');
+      const pairPattern = /(?:OPEN|開場)\s*\/\s*(?:START|開演)\s*[:：]?\s*([0-2]?\d:[0-5]\d)\s*\/\s*([0-2]?\d:[0-5]\d)/gi;
+      const pairs = [...timing.matchAll(pairPattern)];
+      const starts = [...timing.replace(pairPattern,'').matchAll(/(?:START|開演)[ \t:：]*([0-2]?\d:[0-5]\d)|([0-2]?\d:[0-5]\d)[ \t]*開演/gi)].map(m => m[1] || m[2]);
+      const multi = new Set([...pairs.map(m => m[2]), ...starts]).size > 1;
+      const endDate = endLocal ? allDay ? calendarDate.format(event.end_at) : endLocal.slice(0,10) : '';
+      const crossDay = endDate && endDate !== date;
+      const open = multi ? '' : pairs.length ? clock('OPEN '+pairs[0][1], 'OPEN') : clock(timing, 'OPEN|開場(?:時間)?');
+      const start = multi ? '' : pairs.length ? clock('START '+pairs[0][2], 'START') : clock(timing, 'START|開演(?:時間)?') || (allDay ? '' : startLocal.slice(11));
+      const end = multi || crossDay ? '' : clock(timing, 'END|終演(?:時間)?') || (allDay ? '' : endLocal.slice(11));
+      return [{
+        title:event.title.trim(), date, open, start, end,
+        venue:plain(event.location_name || event.location?.title) || named(/^[■◆◼︎【\s]*会場[】\s:：]*/, detail),
+        artists:named(/^[■◆◼︎【\s]*(?:出演者|出演)[】\s:：]*/, detail),
+        url, detail,
+        warning:[
+          allDay && !open && !start && !end ? 'TimeTree 全天日程：未提供明确时间，请按活动原文或图片补充。' : '',
+          multi ? '检测到多场次信息，时间未自动选择，请核对场次。' : '',
+          crossDay ? 'TimeTree 日程跨日，终演时间未填写，请核对日期及终演。' : '',
+          !allDay ? 'TimeTree 日程起止时间已转换为日本时间，请核对是否为开演和终演。' : ''
+        ].filter(Boolean).join(' ')
+      }];
+    }
     const sources = records.length ? records : [{}];
     const events = sources.map(data => {
       const detail = data.description ? plain(data.description) : body;
@@ -226,8 +274,8 @@
   }
   const root = document.createElement('section');
   root.style.cssText = 'margin:16px;padding:16px;border:2px solid #4671b9;background:#fff;color:#222;position:relative;z-index:10;font:14px/1.6 sans-serif';
-  const heading = document.createElement('strong'); heading.textContent = '票务活动 → Eventernote 导入'; root.append(heading);
-  const input = document.createElement('input'); input.type = 'url'; input.placeholder = 'TicketDive / TIGET / LivePocket / Ticket Village 活动链接'; input.setAttribute('aria-label','票务活动链接'); input.style.cssText='display:block;width:95%;margin:10px 0'; root.append(input);
+  const heading = document.createElement('strong'); heading.textContent = '活动信息 → Eventernote 导入'; root.append(heading);
+  const input = document.createElement('input'); input.type = 'url'; input.placeholder = 'TicketDive / TIGET / LivePocket / Ticket Village / TimeTree 活动链接'; input.setAttribute('aria-label','活动链接'); input.style.cssText='display:block;width:95%;margin:10px 0'; root.append(input);
   const load = document.createElement('button'); load.type='button'; load.textContent='解析链接'; root.append(load);
   const status = document.createElement('p'); status.setAttribute('role','status'); root.append(status);
   const result = document.createElement('div'); root.append(result);
